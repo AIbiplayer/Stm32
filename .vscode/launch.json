@@ -1,0 +1,27 @@
+{
+    // 使用 IntelliSense 了解相关属性。 
+    // 悬停以查看现有属性的描述。
+    // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "STM32 Cube Debug with ST-Link",
+            "type": "cortex-debug",
+            "request": "launch",
+            "servertype": "openocd",
+            "cwd": "${workspaceFolder}",
+            "executable": "${workspaceFolder}/build/Debug/BLDC_project.elf",
+            "device": "STM32G431RBT6",
+            // "svdFile": "D:/Keil5/ARM/PACK/Keil/STM32H7xx_DFP/4.1.3/CMSIS/SVD/STM32H723.svd",
+            // 核心：告诉插件去哪里找你自定义的 OpenOCD 配置文件
+            "configFiles": [
+                "E:/Desktop/Tools/Openocd/stm32g431_STlink.cfg",
+            ],
+            "runToEntryPoint": "main",
+            "liveWatch": {
+                "enabled": true,
+                "samplesPerSecond": 4
+            }
+        }
+    ]
+}
