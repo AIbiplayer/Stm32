@@ -2,6 +2,7 @@
 
 #include "foc.h"
 #include "main.h"
+#include "math.h"
 #include "tim.h"
 
 Hall_Typedef Hall;
@@ -10,13 +11,21 @@ static const uint8_t hall_to_sector[6] = {6, 4, 5,
                                           1, 3, 2};  // 霍尔状态到扇区的映射表
 
 static uint32_t period_buf[6];   // 用于存储最近6次捕获的周期值
-static int8_t period_index = 0;  // 当前周期值的索引
 static uint32_t period_360 = 0;  // 用于标记是否已经捕获了完整的360度周期
 
-float Normalize_Angle(float angle) {
+static float Normalize_Angle(float angle) {
   while (angle > 2 * PI) angle -= 2 * PI;
   while (angle < 0) angle += 2 * PI;
   return angle;
+}
+
+static float Diff_Angle(float target, float current) {
+  float diff = target - current;
+  if (diff > PI)
+    diff -= 2 * PI;
+  else if (diff < -PI)
+    diff += 2 * PI;
+  return diff;
 }
 
 void Hall_Init(void) {
@@ -78,18 +87,15 @@ void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim) {
     Hall.period = HAL_TIM_ReadCapturedValue(htim, TIM_CHANNEL_1);
     if (Hall.period == 0) return;  // 防止除以零异常
 
-    if (Hall.period > 1.4f * period_buf[period_index] ||
-        period_buf[period_index] == 0) {
-      Hall.speed = Normalize_Angle(Hall.theta[Hall.sector] -
-                                   Hall.theta[Hall.last_sector]) /
-                   ((float)Hall.period * 1e-6f);
-    } else {
-      period_360 -= period_buf[period_index];  // 减去旧的周期值
-      period_360 += Hall.period;               // 加上新的周期值
+    period_360 -= period_buf[Hall.sector];  // 减去旧的周期值
+    period_360 += Hall.period;              // 加上新的周期值
+    if (Hall.period > 1.5f * period_buf[Hall.sector] ||
+        period_buf[Hall.sector] == 0)
+      Hall.speed = PI / 3.0f / ((float)Hall.period * 1e-6f);
+    else
       Hall.speed = 2 * PI / ((float)period_360 * 1e-6f);
-    }
-    period_buf[period_index] = Hall.period;  // 存储新的周期值
-    period_index = (period_index + 1) % 6;   // 更新索引
+
+    period_buf[Hall.sector] = Hall.period;  // 存储新的周期值
   }
 }
 
@@ -97,8 +103,8 @@ void Hall_Update(void) {
   if (!Hall.valid) return;
 
   if (TIM3->CNT > 1.5f * Hall.period) {
-    float speed_max = Normalize_Angle(Hall.theta[Hall.sector] -
-                                      Hall.theta[Hall.last_sector]) /
+    float speed_max = fabsf(Diff_Angle(Hall.theta[Hall.sector],
+                                       Hall.theta[Hall.last_sector])) /
                       (TIM3->CNT * 1e-6f);
     if (Hall.speed > speed_max) Hall.speed = speed_max;
   }
@@ -114,9 +120,4 @@ void Hall_Update(void) {
 void Hall_Overflow(void) {
   Hall.speed = 0.0f;  // 如果在一个周期内没有捕获到新的霍尔信号，则认为电机停止
   Hall.valid = 0;     // 标记为无效状态
-
-  for (uint8_t i = 0; i < 6; i++) {
-    period_buf[i] = 0;  // 清空周期缓冲区
-  }
-  period_360 = 0;  // 重置总周期
 }
