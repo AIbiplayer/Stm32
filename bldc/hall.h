@@ -19,10 +19,11 @@ typedef struct {
   uint16_t dir : 2;
   uint16_t valid : 2;
 
-  uint32_t period;
+  uint16_t period;
 
   float angle;
   float speed;
+  float speed_filter;
   float theta[6];
 } Hall_Typedef;
 
@@ -31,5 +32,6 @@ extern Hall_Typedef Hall;
 void Hall_Init(void);
 void Hall_Update(void);
 void Hall_Overflow(void);
+float Diff_Angle(float target, float current);
 
 #endif

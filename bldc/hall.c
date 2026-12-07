@@ -13,13 +13,7 @@ static const uint8_t hall_to_sector[6] = {6, 4, 5,
 static uint32_t period_buf[6];   // 用于存储最近6次捕获的周期值
 static uint32_t period_360 = 0;  // 用于标记是否已经捕获了完整的360度周期
 
-static float Normalize_Angle(float angle) {
-  while (angle > 2 * PI) angle -= 2 * PI;
-  while (angle < 0) angle += 2 * PI;
-  return angle;
-}
-
-static float Diff_Angle(float target, float current) {
+float Diff_Angle(float target, float current) {
   float diff = target - current;
   if (diff > PI)
     diff -= 2 * PI;
@@ -95,6 +89,9 @@ void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim) {
     else
       Hall.speed = 2 * PI / ((float)period_360 * 1e-6f);
 
+    Hall.speed_filter =
+        HALL_FILTER * Hall.speed + (1 - HALL_FILTER) * Hall.speed_filter;
+
     period_buf[Hall.sector] = Hall.period;  // 存储新的周期值
   }
 }
@@ -118,6 +115,7 @@ void Hall_Update(void) {
 }
 
 void Hall_Overflow(void) {
-  Hall.speed = 0.0f;  // 如果在一个周期内没有捕获到新的霍尔信号，则认为电机停止
-  Hall.valid = 0;     // 标记为无效状态
+  Hall.speed = 0.0f;   // 如果在一个周期内没有捕获到新的霍尔信号，则认为电机停止
+  Hall.valid = 0;      // 标记为无效状态
+  extX.theta_cal = 0;  // 角度校准标志清零
 }

@@ -2,9 +2,11 @@
 
 #include "foc.h"
 #include "main.h"
+#include "pid.h"
 #include "tim.h"
 
-static uint8_t motor_enable = 0;  // 电机启停状态：0-停止，1-使能
+static uint8_t motor_enable = 0;       // 电机启停状态：0-停止，1-使能
+static uint8_t last_motor_enable = 0;  // 上一次的电机启停状态，用于检测状态变化
 
 /**
  * @brief 非阻塞按键扫描状态机，置于 main 的 while(1) 中调用
@@ -18,7 +20,7 @@ void Key_Scan_NonBlocking(void) {
 
   switch (state) {
     case KEY_IDLE:
-      if (pin_state == GPIO_PIN_RESET)  // 检测到按下动作
+      if (pin_state == GPIO_PIN_SET)  // 检测到按下动作
       {
         press_time = HAL_GetTick();  // 记录触发时间戳
         state = KEY_DEBOUNCE;
@@ -26,7 +28,7 @@ void Key_Scan_NonBlocking(void) {
       break;
 
     case KEY_DEBOUNCE:
-      if (pin_state == GPIO_PIN_RESET) {
+      if (pin_state == GPIO_PIN_SET) {
         // 消抖时间达到
         if ((HAL_GetTick() - press_time) >= KEY_DEBOUNCE_TIME) {
           // 确认有效触发，翻转电机启停状态 (0 <-> 1)
@@ -40,7 +42,7 @@ void Key_Scan_NonBlocking(void) {
       break;
 
     case KEY_WAIT_RELEASE:
-      if (pin_state == GPIO_PIN_SET)  // 松手恢复高电平
+      if (pin_state == GPIO_PIN_RESET)  
       {
         state = KEY_IDLE;
       }
@@ -51,23 +53,18 @@ void Key_Scan_NonBlocking(void) {
       break;
   }
 
-#if FOC == SVPWM_MODE
+  if (motor_enable == last_motor_enable) return;
 
-  motor_enable
-      ? (HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_SET),
-         voltage_dq.Vq = 0.0f,
-         voltage_dq.Vd = 0.0f)  // 电机使能时 LED 熄灭，电机停止时 LED 点亮
-      : (HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_RESET),
-         voltage_dq.Vq = 1.0f);  // 电机使能时 LED 熄灭，电机停止时 LED 点亮
+  if (motor_enable) {
+    TIM1->BDTR |= TIM_BDTR_MOE;  // 使能主输出
+    HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_RESET);
+  } else {
+    TIM1->BDTR &= ~TIM_BDTR_MOE;  // 禁止主输出
+    HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_SET);
+  }
 
-#elif FOC == BLDC_MODE
-  motor_enable ? (HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_SET),
-                  six_step_control.duty = 0.0f)
-               : (HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_RESET),
-                  six_step_control.duty =
-                      0.3f);  // 电机使能时 LED 熄灭，电机停止时 LED 点亮
-
-#endif
+  PID_Reset();  // 重置 PID 控制器，防止积分累积导致的电机抖动
+  last_motor_enable = motor_enable;  // 更新上一次的电机启停状态
 }
 
 /**

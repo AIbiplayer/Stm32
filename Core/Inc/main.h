@@ -63,6 +63,8 @@ void Error_Handler(void);
 #define U_AOUT_GPIO_Port GPIOC
 #define V_AOUT_Pin GPIO_PIN_4
 #define V_AOUT_GPIO_Port GPIOC
+#define SPEED_ADJ_Pin GPIO_PIN_5
+#define SPEED_ADJ_GPIO_Port GPIOC
 #define VBUS_Pin GPIO_PIN_11
 #define VBUS_GPIO_Port GPIOB
 #define TEMP_Pin GPIO_PIN_12

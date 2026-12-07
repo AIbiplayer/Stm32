@@ -11,6 +11,7 @@
 float I_WVU[3];
 float I_WVU_Offset[3];
 uint16_t adc1_buffer[2];
+uint16_t adc2_buffer;
 float Temp, Voltage;
 
 void Motor_Init(void) {
@@ -24,6 +25,9 @@ void Motor_Init(void) {
   HAL_ADCEx_InjectedStart(&hadc2);
 
   HAL_ADC_Start_DMA(&hadc1, (uint32_t *)adc1_buffer, 2);
+  __HAL_DMA_DISABLE_IT(
+      hadc1.DMA_Handle,
+      DMA_IT_HT | DMA_IT_TC | DMA_IT_TE);  // 禁用DMA中断，避免干扰主循环
   HAL_ADCEx_InjectedStart_IT(&hadc1);
 
   __HAL_TIM_ENABLE_IT(&htim1, TIM_IT_BREAK);
@@ -44,27 +48,10 @@ void Motor_Init(void) {
 }
 
 void Motor_Run(void) {
-#if FOC == SVPWM_MODE
-  static float theta = 0.0f;
-  theta += 0.01f;  // 简单的旋转角度更新
-  if (theta > 2 * PI)
-    theta -= 2 * PI;
-  else if (theta < 0)
-    theta += 2 * PI;
-
-  extX.theta = theta;
-
-#elif FOC == BLDC_MODE
-  static uint16_t div_cnt = 0;
-  if (++div_cnt > 30) {
-    div_cnt = 0;
-    if (++six_step_control.step > STEP_6) six_step_control.step = STEP_1;
-  }
-#endif
-
   Get_Board_Temperature();
   Get_VBUS_Voltage();
   Get_Phase_Current();
+  Set_Target();
 
   FOC_Run();
 }
@@ -125,6 +112,25 @@ void Get_Phase_Current(void) {
   I_WVU[0] = voltage_wvu[0] / 10.0f / 0.003f;
   I_WVU[1] = voltage_wvu[1] / 10.0f / 0.003f;
   I_WVU[2] = voltage_wvu[2] / 10.0f / 0.003f;
+}
+
+static inline float ADC_Range(uint16_t raw, float max_value) {
+  return (raw >= 4095U) ? max_value : (float)raw * max_value / 4095.0f;
+}
+
+void Set_Target(void) {
+  static uint16_t div_cnt = 0;
+  if (++div_cnt > 1000) {
+    div_cnt = 0;
+    adc2_buffer = HAL_ADC_GetValue(&hadc2);
+    HAL_ADC_Stop(&hadc2);
+    HAL_ADC_Start(&hadc2);
+
+// 将 ADC 采样值映射到目标速度范围
+#if CONTROL_MODE == CR_OPENLOOP
+    extX.theta_add = ADC_Range(adc2_buffer, 0.05f);  // 映射到 0~0.1 rad/step
+#endif
+  }
 }
 
 int _write(int file, char *ptr, int len) {
